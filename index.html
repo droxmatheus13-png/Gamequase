@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Five Nights at Bonz's - Animações</title>
+    <style>
+        :root { --red: #ff0000; --green: #00ff00; --purple: #6a0dad; }
+        body { margin: 0; overflow: hidden; font-family: 'Courier New', monospace; background: #000; color: white; touch-action: none; }
+        .screen { position: absolute; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 10; }
+        #hud, #objetivo, #btn-porta, #btn-acessar-pc { display: none; }
+        .game-btn { position: absolute; z-index: 100; padding: 15px; font-weight: bold; cursor: pointer; background: #000; color: #fff; border: 2px solid #fff; }
+        #fade-preto { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: black; z-index: 9000; pointer-events: none; opacity: 0; transition: opacity 1s; }
+        #instrucao { position: fixed; bottom: 20px; width: 100%; text-align: center; color: yellow; font-size: 1.2rem; z-index: 5; pointer-events: none; }
+    </style>
+</head>
+<body>
+
+    <div id="fade-preto"></div>
+    <div id="instrucao"></div>
+
+    <div id="menu-inicial" class="screen">
+        <h1 style="color:red; font-size:2.5rem;">FNAF AT BONZ'S</h1>
+        <button onclick="iniciarHistoria()">INICIAR TURNO</button>
+    </div>
+
+    <div id="intro-screen" class="screen" style="display:none; background: black; text-align: center;">
+        <p id="intro-text" style="font-style: italic; color: #bbb; max-width: 600px; font-size: 1.2rem;"></p>
+    </div>
+
+    <div id="hud" style="position: absolute; top: 10px; right: 10px; z-index: 100;">SONOLÊNCIA <div style="width: 150px; height: 10px; background: #333;"><div id="sono-fill" style="width: 0%; height: 100%; background: var(--purple);"></div></div></div>
+
+    <button id="btn-porta" class="game-btn" style="bottom:5%; left:5%; border-color: red;" onclick="togglePorta()">FECHAR PORTA</button>
+    <button id="btn-acessar-pc" class="game-btn" style="bottom:5%; left:50%; transform:translateX(-50%); border-color: green;" onclick="abrirPC()">MONITOR</button>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        let scene, camera, renderer, audioCtx;
+        let noEscritorio = false, portaAberta = true, pcAberto = false, portaMesh;
+        let yaw = 0, pitch = 0, sono = 0;
+
+        const falas = [
+            "William Afton acreditava que a vida era uma falha de design.",
+            "Henry tentou criar alegria, mas William criou dor.",
+            "Michael... você sabe por que está aqui.",
+            "Saia do carro. Entre na Bonz's Pizza.",
+            "Enfrente seus pesadelos."
+        ];
+
+        function playSfx(f, t, d) {
+            if(!audioCtx) return;
+            const o = audioCtx.createOscillator(); const g = audioCtx.createGain();
+            o.type = t; o.frequency.setValueAtTime(f, audioCtx.currentTime);
+            g.gain.setValueAtTime(0.05, audioCtx.currentTime);
+            o.connect(g); g.connect(audioCtx.destination);
+            o.start(); o.stop(audioCtx.currentTime + d);
+        }
+
+        function iniciarHistoria() {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            document.getElementById('menu-inicial').style.display = 'none';
+            document.getElementById('intro-screen').style.display = 'flex';
+            processarFalas(0);
+        }
+
+        function processarFalas(i) {
+            if(i < falas.length) {
+                document.getElementById('intro-text').innerText = falas[i];
+                setTimeout(() => processarFalas(i+1), 3000);
+            } else {
+                animacaoSairDoCarro();
+            }
+        }
+
+        // --- ANIMAÇÃO 1: SAINDO DO CARRO ---
+        function animacaoSairDoCarro() {
+            document.getElementById('intro-screen').style.display = 'none';
+            initCenarioExterior();
+            
+            // Som de porta de carro abrindo
+            playSfx(100, 'sawtooth', 0.5);
+
+            // Animação da câmera subindo (como se estivesse levantando do banco)
+            let pos = { y: 0.5, z: 15 };
+            let intervalo = setInterval(() => {
+                pos.y += 0.05;
+                camera.position.y = pos.y;
+                if(pos.y >= 1.6) {
+                    clearInterval(intervalo);
+                    document.getElementById('instrucao').innerText = "CLIQUE NA PORTA PARA ENTRAR";
+                }
+            }, 50);
+        }
+
+        function initCenarioExterior() {
+            scene = new THREE.Scene();
+            scene.fog = new THREE.Fog(0x000000, 1, 20);
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            document.body.appendChild(renderer.domElement);
+
+            const chao = new THREE.Mesh(new THREE.PlaneGeometry(100,100), new THREE.MeshBasicMaterial({color:0x050505}));
+            chao.rotation.x = -Math.PI/2; scene.add(chao);
+
+            const fachada = new THREE.Mesh(new THREE.BoxGeometry(20, 8, 1), new THREE.MeshBasicMaterial({color:0x111111}));
+            fachada.position.set(0, 4, -10); scene.add(fachada);
+
+            // Porta interativa
+            const porta = new THREE.Mesh(new THREE.BoxGeometry(3, 5, 0.2), new THREE.MeshBasicMaterial({color:0x000000}));
+            porta.position.set(0, 2.5, -9.4);
+            porta.name = "porta_entrada";
+            scene.add(porta);
+
+            camera.position.set(0, 0.5, 15); // Posição de dentro do carro
+
+            window.addEventListener('mousedown', verificarCliqueEntrada);
+            animate();
+        }
+
+        function verificarCliqueEntrada(event) {
+            if(noEscritorio) return;
+            // Animação de caminhada automática até a porta
+            document.getElementById('instrucao').innerText = "";
+            animacaoAndarAtePorta();
+        }
+
+        // --- ANIMAÇÃO 2: CAMINHANDO E ENTRANDO ---
+        function animacaoAndarAtePorta() {
+            let andar = setInterval(() => {
+                camera.position.z -= 0.15;
+                // Efeito de balanço de cabeça
+                camera.position.y = 1.6 + Math.sin(camera.position.z * 5) * 0.05;
+
+                if(camera.position.z <= -8) {
+                    clearInterval(andar);
+                    playSfx(150, 'sine', 0.5); // Som de porta abrindo
+                    entrarNoEscritorio();
+                }
+            }, 30);
+        }
+
+        function entrarNoEscritorio() {
+            document.getElementById('fade-preto').style.opacity = 1;
+            setTimeout(() => {
+                noEscritorio = true;
+                scene.clear();
+                configurarEscritorio();
+                document.getElementById('fade-preto').style.opacity = 0;
+                document.getElementById('hud').style.display = 'block';
+                document.getElementById('btn-porta').style.display = 'block';
+                document.getElementById('btn-acessar-pc').style.display = 'block';
+            }, 1000);
+        }
+
+        function configurarEscritorio() {
+            scene.fog = new THREE.Fog(0x000000, 1, 15);
+            const sala = new THREE.Mesh(new THREE.BoxGeometry(12, 8, 12), new THREE.MeshBasicMaterial({color:0x0a0a0a, side: THREE.BackSide}));
+            scene.add(sala);
+
+            // Corredor e Tubulação
+            const corredor = new THREE.Mesh(new THREE.BoxGeometry(4, 5, 20), new THREE.MeshBasicMaterial({color:0x020202, side: THREE.BackSide}));
+            corridor.position.set(0, -1, -16); scene.add(corridor);
+
+            const vent = new THREE.Mesh(new THREE.BoxGeometry(3, 1, 4), new THREE.MeshBasicMaterial({color:0x1a1a1a}));
+            vent.position.set(0, 3.5, -1); scene.add(vent);
+
+            // Mesa e Decorações
+            const mesa = new THREE.Mesh(new THREE.BoxGeometry(7, 0.2, 4), new THREE.MeshBasicMaterial({color:0x1a0f00}));
+            mesa.position.set(0, 0.8, -4); scene.add(mesa);
+
+            const bonnie = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.8, 0.5), new THREE.MeshBasicMaterial({color:0x6a0dad}));
+            bonnie.position.set(-2, 1.3, -4); scene.add(bonnie);
+
+            const pc = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1, 0.1), new THREE.MeshBasicMaterial({color:0x333333}));
+            pc.position.set(0, 1.5, -4.2); scene.add(pc);
+
+            // Porta de Segurança
+            portaMesh = new THREE.Mesh(new THREE.BoxGeometry(4.2, 5.5, 0.3), new THREE.MeshBasicMaterial({color:0x444444}));
+            portaMesh.position.set(0, 3.5, -5.5); scene.add(portaMesh);
+
+            camera.position.set(0, 1.6, 0);
+
+            window.addEventListener('mousemove', e => {
+                if(noEscritorio && !pcAberto) {
+                    yaw -= e.movementX * 0.003;
+                    pitch = Math.max(-0.9, Math.min(1.0, pitch - e.movementY * 0.003));
+                    camera.rotation.set(pitch, yaw, 0, 'YXZ');
+                }
+            });
+        }
+
+        function togglePorta() {
+            portaAberta = !portaAberta;
+            playSfx(150, 'sawtooth', 0.4);
+            portaMesh.position.y = portaAberta ? 3.5 : -1.5;
+        }
+
+        function abrirPC() { pcAberto = true; playSfx(600, 'square', 0.1); }
+        function fecharPC() { pcAberto = false; }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            if(noEscritorio && !pcAberto) {
+                sono += 0.02;
+                document.getElementById('sono-fill').style.width = sono + "%";
+            }
+            renderer.render(scene, camera);
+        }
+    </script>
+</body>
+</html>
